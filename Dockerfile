@@ -86,8 +86,13 @@ RUN if [ "$ENABLE_PYTORCH_UPGRADE" = "true" ]; then \
 # a cu13 torch fails CUDA init at startup. cu128 builds run on driver >= 570,
 # i.e. every allowed host. Installing torch first satisfies the bare `torch`
 # requirement so the PyPI pass doesn't touch it.
+#
+# MiniMax H3 fork: use the cu130 builds instead. ComfyUI disables comfy-kitchen's
+# optimized CUDA kernels (int8/nvfp4 matmuls, fused RoPE) whenever
+# torch.version.cuda < 13, which leaves H3's int8_convrot weights on the slow
+# eager fallback. This endpoint only runs on CUDA 13.x hosts (driver >= 580).
 RUN uv pip install torch==2.11.0 torchvision==0.26.0 torchaudio==2.11.0 \
-      --index-url https://download.pytorch.org/whl/cu128 \
+      --index-url https://download.pytorch.org/whl/cu130 \
     && uv pip install -r /comfyui/requirements.txt \
     && for r in /comfyui/custom_nodes/*/requirements.txt; do \
          [ -f "$r" ] && uv pip install -r "$r" || true; \
@@ -135,7 +140,9 @@ FROM base AS downloader
 
 ARG HUGGINGFACE_ACCESS_TOKEN
 # Set default model type if none is provided
-ARG MODEL_TYPE=flux1-dev-fp8
+# MiniMax H3 fork: bake no models into the image; H3 weights load from the
+# network volume at /runpod-volume/models.
+ARG MODEL_TYPE=base
 
 # Change working directory to ComfyUI
 WORKDIR /comfyui
